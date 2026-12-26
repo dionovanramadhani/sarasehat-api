@@ -4,6 +4,15 @@ Every code or configuration change made by AI agents **must** be logged here wit
 
 ---
 
+## 2026-12-26 14:30 WIB — Translate `README.md` to English
+
+**Summary:** Translated `README.md` to English and updated documentation to reflect Scalar API Docs (`/api/docs`), the `sarasehat-admin` seeded Super Admin account, and Dual Auth.
+
+**Modified files:**
+- `README.md` — Translated to English and updated endpoint/auth/seed details.
+
+---
+
 ## 2026-12-26 14:01 WIB — Implement Dual Auth Module & Seed `sarasehat-admin` Super Admin
 
 **Summary:** Implemented the `auth` module with Dual Auth (`Authorization: Bearer` JWT + `HttpOnly` `access_token` cookie), RBAC decorators/guard, unit tests, and updated `prisma/seed.ts` with the requested `sarasehat-admin` Super Admin account.

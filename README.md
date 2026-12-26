@@ -1,82 +1,82 @@
 # Apotek Sarasehat — Backend API (`sarasehat-api`)
 
-Backend REST API mandiri untuk operasional **Apotek Sarasehat**, dibangun dengan **NestJS + Prisma ORM + PostgreSQL** (pola MVC modular).
+Standalone REST API backend for **Apotek Sarasehat** operations, built with **NestJS + Prisma ORM + PostgreSQL** (modular MVC pattern).
 
-> **Catatan:** Repository ini **terpisah** dari `sarasehat-admin` (Next.js) dan `sarasehat-pos` (React Native).  
-> Dokumentasi lengkap kebutuhan & aturan pengembangan tersedia di [PRD.md](./PRD.md), [AGENTS.md](./AGENTS.md), [SKILLS.md](./SKILLS.md), dan [LOG.md](./LOG.md).
+> **Note:** This repository is **separate** from `sarasehat-admin` (Next.js) and `sarasehat-pos` (React Native).  
+> See [PRD.md](./PRD.md), [AGENTS.md](./AGENTS.md), [SKILLS.md](./SKILLS.md), and [LOG.md](./LOG.md) for full specifications and development rules.
 
 ---
 
-## Prasyarat
+## Prerequisites
 
-- **Node.js** `>= 20` (disarankan Node 22 LTS)
+- **Node.js** `>= 20` (Node 22 LTS recommended)
 - **npm** `>= 10`
-- **Docker** & **Docker Compose** (untuk PostgreSQL lokal & deployment homeserver)
+- **Docker** & **Docker Compose** (for local PostgreSQL & homeserver deployment)
 
 ---
 
-## Quick Start (Development Lokal)
+## Quick Start (Local Development)
 
 ### 1. Install Dependencies
 ```bash
 npm install
 ```
 
-### 2. Siapkan Environment File
-File `.env.development` sudah disiapkan untuk development lokal (tidak ikut ter-commit di git). Jika perlu membuat ulang:
+### 2. Configure Environment File
+Prepare `.env.development` (gitignored):
 ```bash
 cp .env.example .env.development
 ```
 
-### 3. Jalankan PostgreSQL Lokal via Docker
+### 3. Start Local PostgreSQL via Docker
 ```bash
 npm run db:up
 ```
-Database akan berjalan di `127.0.0.1:5432`:
+Database runs on `127.0.0.1:5432`:
 - DB: `sarasehat_dev`
 - User: `sarasehat`
-- Pass: `sarasehat_dev_pass`
+- Password: `sarasehat_dev_pass`
 
-Cek log / hentikan database:
+Check logs or stop the container:
 ```bash
 npm run db:logs
 npm run db:down
 ```
 
-### 4. Generate Prisma Client, Migrasi & Seed Data Awal
+### 4. Generate Prisma Client, Run Migration & Seed Data
 ```bash
 npm run prisma:generate
 npm run prisma:migrate:dev
 npm run prisma:seed
 ```
 
-Seed akan membuat data awal:
+The seed script creates initial reference data:
 - **System Settings**: `defaultTaxRate=11`, `defaultPriceTaxIncluded=false`, `allowNegativeStock=true`, `timezone=Asia/Jakarta`, `currency=IDR`, `locationName=GL25047 - Sarasehat`
-- **3 Akun User Default** *(password: `Sarasehat123!` — wajib diganti di staging/prod!)*:
-  - `superadmin` (`SUPER_ADMIN`)
-  - `owner` (`OWNER`)
-  - `kasir1` (`CASHIER`)
-- **Master Unit**: `BOX`, `STR`, `KAPLET`, `TAB`, `AMP`, `BTL`, `PCS`
-- **Customer Default**: `Regular`
-- **Doctor Default**: `Internal`
-- **Contoh Produk**: `CITICOLINE MAHAKAM 1000 MG BOX 5 STR @ 6 KAPL` (`1 BOX = 30 KAPLET`, `1 STR = 6 KAPLET`)
+- **3 Default Users** *(change passwords in staging/production!)*:
+  - `sarasehat-admin` (`SUPER_ADMIN`) — `admin@sarasehat.com` / `MochKahfi2`
+  - `owner` (`OWNER`) — `owner@sarasehat.local` / `Sarasehat123!`
+  - `kasir1` (`CASHIER`) — `kasir1@sarasehat.local` / `Sarasehat123!`
+- **Base Units**: `BOX`, `STR`, `KAPLET`, `TAB`, `AMP`, `BTL`, `PCS`
+- **Default Customer**: `Regular`
+- **Default Doctor**: `Internal`
+- **Sample Product**: `CITICOLINE MAHAKAM 1000 MG BOX 5 STR @ 6 KAPL` (`1 BOX = 30 KAPLET`, `1 STR = 6 KAPLET`)
 
-### 5. Jalankan API Server
+### 5. Start the API Server
 ```bash
 npm run start:dev
 ```
 
 - **Health Check:** `http://localhost:3001/api/health`
-- **Swagger UI (Dokumentasi & Testing API):** `http://localhost:3001/api/docs`
-- **OpenAPI JSON:** `http://localhost:3001/api/docs-json`
+- **Interactive API Docs (Scalar):** `http://localhost:3001/api/docs`
+- **OpenAPI 3 JSON:** `http://localhost:3001/api/docs-json`
 
 ---
 
-## Format Response Standar
+## Standard Response Format
 
-Semua endpoint mengembalikan 4 field konsisten:
+All endpoints return a consistent 4-field envelope:
 
-**Sukses (`200`, `201`, dll.):**
+**Success (`200`, `201`, etc.):**
 ```json
 {
   "statusCode": 200,
@@ -86,40 +86,48 @@ Semua endpoint mengembalikan 4 field konsisten:
 }
 ```
 
-**Error (`400`, `401`, `403`, `404`, `500`, dll.):**
+**Error (`400`, `401`, `403`, `404`, `500`, etc.):**
 ```json
 {
   "statusCode": 400,
   "msg": "!OK",
   "data": null,
-  "err": "Pesan error"
+  "err": "Error message"
 }
 ```
+
+---
+
+## Authentication (Dual Auth)
+
+- `POST /api/auth/login` returns `data.accessToken` (for mobile POS `Authorization: Bearer <token>`) **and** sets an `HttpOnly`, `SameSite=Lax` cookie (`access_token`) for browser clients (`sarasehat-admin` and Scalar `/api/docs`).
+- `GET /api/auth/me` reads the `Authorization: Bearer` header first and falls back to the `access_token` cookie.
+- `POST /api/auth/logout` clears the `access_token` cookie.
 
 ---
 
 ## Testing & Build
 
 ```bash
-npm test          # Jalankan unit test (Jest)
-npm run build     # Compile TypeScript ke dist/
-npm run prisma:studio  # Buka GUI database Prisma Studio
+npm test               # Run Jest unit tests
+npm run build          # Compile TypeScript to dist/
+npm run prisma:studio  # Open Prisma Studio GUI
 ```
 
 ---
 
-## Deployment di Homeserver (`staging` & `production`)
+## Homeserver Deployment (`staging` & `production`)
 
-1. Sesuaikan secret pada `.env.staging` dan `.env.production` (ganti `JWT_SECRET` dan password DB).
-   - Di `production`, **`ENABLE_SWAGGER=false`** secara default.
-2. Jalankan stack Docker (PostgreSQL hanya berada di internal network Docker, **tidak** diekspos ke internet):
+1. Update secrets in `.env.staging` and `.env.production` (strong `JWT_SECRET` and DB password).
+   - In `production`, **`ENABLE_SWAGGER=false`** by default.
+2. Start the Docker Compose stack (PostgreSQL stays inside the internal Docker network and is **never** exposed to the internet):
    ```bash
-   # Staging (port internal 127.0.0.1:3002)
+   # Staging (127.0.0.1:3002)
    docker compose -f docker-compose.staging.yml up -d --build
 
-   # Production (port internal 127.0.0.1:3001)
+   # Production (127.0.0.1:3001)
    docker compose -f docker-compose.prod.yml up -d --build
    ```
-   Container API otomatis menjalankan `npx prisma migrate deploy` sebelum server menyala.
-3. Arahkan trafik menggunakan **Cloudflare Tunnel (`cloudflared`)** (HTTPS otomatis tanpa port forwarding) atau **Tailscale** (akses privat internal).
-4. Jadwalkan backup harian menggunakan `scripts/backup-db.sh` melalui cron dan unggah file `.sql.gz` ke penyimpanan **off-site** (Cloudflare R2 / Google Drive / S3).
+   The API container automatically runs `npx prisma migrate deploy` on startup.
+3. Expose traffic securely via **Cloudflare Tunnel (`cloudflared`)** or **Tailscale** (private VPN).
+4. Schedule daily database backups using `scripts/backup-db.sh` via cron and upload `.sql.gz` files to **off-site** storage (Cloudflare R2 / Google Drive / S3).
