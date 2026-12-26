@@ -1,0 +1,26 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# Build output
+/dist
+/coverage
+
+# Environment files (keep .env.example committed)
+.env
+.env.local
+.env.development
+.env.staging
+.env.production
+.env.*.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

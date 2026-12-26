@@ -1,0 +1,461 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =========================================================
+// ENUMS
+// =========================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  OWNER
+  CASHIER
+}
+
+enum ProductType {
+  INVENTORY
+  NON_INVENTORY
+  SERVICE
+}
+
+enum StockMovementType {
+  INITIAL_STOCK
+  PURCHASE
+  SALE
+  RETURN_IN
+  RETURN_OUT
+  ADJUSTMENT
+  EXPIRED
+}
+
+enum DiscountType {
+  RP
+  PERCENT
+}
+
+enum PaymentStatus {
+  PAID
+  UNPAID
+  PARTIAL
+}
+
+enum SaleStatus {
+  BILLED
+  HOLD
+  VOID
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  DEBIT
+  CREDIT_CARD
+  QRIS
+  OTHER
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum ImportType {
+  PRODUCT
+  CUSTOMER
+}
+
+enum ImportStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+// =========================================================
+// USERS & SYSTEM SETTINGS
+// =========================================================
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String?  @unique
+  fullName     String
+  passwordHash String
+  role         UserRole @default(CASHIER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  stockMovements   StockMovement[]
+  purchaseInvoices PurchaseInvoice[]
+  sales            Sale[]            @relation("CashierSales")
+  voidedSales      Sale[]            @relation("VoidedBySales")
+  importLogs       ImportLog[]
+
+  @@map("users")
+}
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model SequenceCounter {
+  id        String   @id @default(cuid())
+  prefix    String
+  period    String // format: YYYYMM
+  lastValue Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([prefix, period])
+  @@map("sequence_counters")
+}
+
+// =========================================================
+// MASTER DATA: UNITS, PRODUCTS, CONVERSIONS, PRICES
+// =========================================================
+
+model Unit {
+  id        String   @id @default(cuid())
+  code      String   @unique // e.g. BOX, STR, KAPLET, AMP, BTL
+  name      String // e.g. BOX, STRIP, KAPSULE TABLET
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  baseProducts          Product[]               @relation("BaseUnitProducts")
+  productConversions    ProductUnitConversion[]
+  productPrices         ProductPrice[]
+  purchaseInvoiceItems  PurchaseInvoiceItem[]
+  saleItems             SaleItem[]
+
+  @@map("units")
+}
+
+model Product {
+  id             String      @id @default(cuid())
+  plu            String      @unique
+  sku            String?     @unique
+  barcode        String?     @unique
+  name           String
+  productType    ProductType @default(INVENTORY)
+  rackLocation   String?
+  baseUnitId     String
+  purchasePrice  Decimal     @default(0) @db.Decimal(18, 2) // harga beli per unit terbesar/default
+  marginPercent  Decimal     @default(0) @db.Decimal(8, 2)
+  stockQtyBase   Decimal     @default(0) @db.Decimal(18, 4) // saldo stok terkecil (bisa minus jika allowNegativeStock = true)
+  isBatchTracked Boolean     @default(false)
+  isOnlineSku    Boolean     @default(false) // cadangan / tidak dipakai di MVP
+  isActive       Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  baseUnit             Unit                    @relation("BaseUnitProducts", fields: [baseUnitId], references: [id])
+  unitConversions      ProductUnitConversion[]
+  prices               ProductPrice[]
+  batches              ProductBatch[]
+  stockMovements       StockMovement[]
+  purchaseInvoiceItems PurchaseInvoiceItem[]
+  saleItems            SaleItem[]
+
+  @@index([name])
+  @@index([barcode])
+  @@map("products")
+}
+
+model ProductUnitConversion {
+  id                String   @id @default(cuid())
+  productId         String
+  unitId            String
+  conversionToBase  Decimal  @db.Decimal(18, 4) // contoh: BOX=30, STR=6, KAPLET=1
+  isLargest         Boolean  @default(false)
+  isPurchaseDefault Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  unit    Unit    @relation(fields: [unitId], references: [id])
+
+  @@unique([productId, unitId])
+  @@map("product_unit_conversions")
+}
+
+model ProductPrice {
+  id            String   @id @default(cuid())
+  productId     String
+  unitId        String
+  tierName      String   @default("Harga Jual 1")
+  price         Decimal  @default(0) @db.Decimal(18, 2)
+  isTaxIncluded Boolean  @default(false) // default false (harga raw / exclude PPN)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  unit    Unit    @relation(fields: [unitId], references: [id])
+
+  @@unique([productId, unitId, tierName])
+  @@map("product_prices")
+}
+
+// =========================================================
+// INVENTORY: BATCH / ED (FEFO) & STOCK LEDGER
+// =========================================================
+
+model ProductBatch {
+  id            String   @id @default(cuid())
+  productId     String
+  batchNumber   String
+  expiredDate   DateTime
+  qtyOnHandBase Decimal  @default(0) @db.Decimal(18, 4)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stockMovements StockMovement[]
+  saleItems      SaleItem[]
+
+  @@unique([productId, batchNumber])
+  @@index([productId, expiredDate])
+  @@map("product_batches")
+}
+
+model StockMovement {
+  id               String            @id @default(cuid())
+  productId        String
+  batchId          String?
+  type             StockMovementType
+  qtyChangeBase    Decimal           @db.Decimal(18, 4) // positif = masuk, negatif = keluar
+  balanceAfterBase Decimal           @db.Decimal(18, 4)
+  referenceType    String? // SALE, PURCHASE_INVOICE, MANUAL_ADJUSTMENT, IMPORT
+  referenceId      String?
+  notes            String?
+  createdById      String?
+  createdAt        DateTime          @default(now())
+
+  product   Product       @relation(fields: [productId], references: [id])
+  batch     ProductBatch? @relation(fields: [batchId], references: [id])
+  createdBy User?         @relation(fields: [createdById], references: [id])
+
+  @@index([productId, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("stock_movements")
+}
+
+// =========================================================
+// MASTER DATA: CUSTOMERS, DOCTORS, SUPPLIERS
+// =========================================================
+
+model Customer {
+  id        String    @id @default(cuid())
+  code      String    @unique // e.g. 2026/12/00001
+  type      String    @default("01 - Regular")
+  name      String
+  address   String?
+  phone     String?
+  gender    Gender?
+  birthDate DateTime?
+  balance   Decimal   @default(0) @db.Decimal(18, 2)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  sales Sale[]
+
+  @@index([name])
+  @@index([phone])
+  @@map("customers")
+}
+
+model Doctor {
+  id             String   @id @default(cuid())
+  name           String
+  specialization String?
+  phone          String?
+  isInternal     Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  sales Sale[]
+
+  @@map("doctors")
+}
+
+model Supplier {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  address   String?
+  phone     String?
+  isPkp     Boolean  @default(false)
+  npwp      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchaseInvoices PurchaseInvoice[]
+
+  @@index([name])
+  @@map("suppliers")
+}
+
+// =========================================================
+// PURCHASES (FAKTUR PEMBELIAN — PKP & NON-PKP)
+// =========================================================
+
+model PurchaseInvoice {
+  id                   String        @id @default(cuid())
+  invoiceNo            String        @unique // e.g. PI/202612/00001
+  supplierInvoiceNo    String
+  supplierInvoiceTotal Decimal?      @db.Decimal(18, 2) // nominal faktur cetak supplier untuk rekonsiliasi
+  locationName         String        @default("GL25047 - Sarasehat")
+  supplierId           String
+  isPkp                Boolean       @default(false)
+  isPriceIncludeTax    Boolean       @default(false)
+  subtotal             Decimal       @default(0) @db.Decimal(18, 2)
+  discountType         DiscountType  @default(RP)
+  discountValue        Decimal       @default(0) @db.Decimal(18, 2)
+  discountAmount       Decimal       @default(0) @db.Decimal(18, 2)
+  taxableAmount        Decimal       @default(0) @db.Decimal(18, 2) // DPP
+  taxRate              Decimal       @default(0) @db.Decimal(8, 2) // persen (0 jika Non-PKP)
+  taxAmount            Decimal       @default(0) @db.Decimal(18, 2) // PPN
+  totalAmount          Decimal       @default(0) @db.Decimal(18, 2)
+  paidAmount           Decimal       @default(0) @db.Decimal(18, 2)
+  paymentStatus        PaymentStatus @default(UNPAID)
+  dueDate              DateTime?
+  notes                String?
+  createdById          String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  supplier  Supplier              @relation(fields: [supplierId], references: [id])
+  createdBy User?                 @relation(fields: [createdById], references: [id])
+  items     PurchaseInvoiceItem[]
+
+  @@index([supplierId])
+  @@index([paymentStatus])
+  @@index([createdAt])
+  @@map("purchase_invoices")
+}
+
+model PurchaseInvoiceItem {
+  id                String       @id @default(cuid())
+  purchaseInvoiceId String
+  productId         String
+  description       String?
+  unitId            String
+  qty               Decimal      @db.Decimal(18, 4)
+  qtyBase           Decimal      @db.Decimal(18, 4)
+  unitPrice         Decimal      @db.Decimal(18, 2)
+  discountType      DiscountType @default(RP)
+  discountValue     Decimal      @default(0) @db.Decimal(18, 2)
+  discountAmount    Decimal      @default(0) @db.Decimal(18, 2)
+  subtotal          Decimal      @db.Decimal(18, 2)
+  batchNumber       String?
+  expiredDate       DateTime?
+
+  purchaseInvoice PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Cascade)
+  product         Product         @relation(fields: [productId], references: [id])
+  unit            Unit            @relation(fields: [unitId], references: [id])
+
+  @@map("purchase_invoice_items")
+}
+
+// =========================================================
+// POS SALES (TRANSAKSI PENJUALAN — INCLUDE/EXCLUDE/TANPA PPN)
+// =========================================================
+
+model Sale {
+  id                String        @id @default(cuid())
+  invoiceNo         String        @unique // e.g. INV/202612/00001
+  customerId        String
+  doctorId          String
+  cashierId         String
+  status            SaleStatus    @default(BILLED)
+  paymentStatus     PaymentStatus @default(PAID)
+  paymentMethod     PaymentMethod @default(CASH) // pencatatan saja (tanpa integrasi gateway)
+  isTaxIncluded     Boolean       @default(false) // default false (harga raw / exclude PPN)
+  subtotal          Decimal       @default(0) @db.Decimal(18, 2)
+  itemDiscountTotal Decimal       @default(0) @db.Decimal(18, 2)
+  tuslahTotal       Decimal       @default(0) @db.Decimal(18, 2)
+  discountAmount    Decimal       @default(0) @db.Decimal(18, 2) // DISCOUNT (RP) header
+  chargeCc          Decimal       @default(0) @db.Decimal(18, 2) // CHARGE CC
+  dppAmount         Decimal       @default(0) @db.Decimal(18, 2)
+  taxRate           Decimal       @default(11) @db.Decimal(8, 2) // 0 jika tanpa PPN
+  taxAmount         Decimal       @default(0) @db.Decimal(18, 2)
+  grandTotal        Decimal       @default(0) @db.Decimal(18, 2)
+  paidAmount        Decimal       @default(0) @db.Decimal(18, 2)
+  changeAmount      Decimal       @default(0) @db.Decimal(18, 2)
+  description       String?
+  voidedAt          DateTime?
+  voidedById        String?
+  voidReason        String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  customer Customer   @relation(fields: [customerId], references: [id])
+  doctor   Doctor     @relation(fields: [doctorId], references: [id])
+  cashier  User       @relation("CashierSales", fields: [cashierId], references: [id])
+  voidedBy User?      @relation("VoidedBySales", fields: [voidedById], references: [id])
+  items    SaleItem[]
+
+  @@index([customerId])
+  @@index([cashierId])
+  @@index([status, paymentStatus])
+  @@index([createdAt])
+  @@map("sales")
+}
+
+model SaleItem {
+  id             String  @id @default(cuid())
+  saleId         String
+  productId      String
+  unitId         String
+  batchId        String?
+  qty            Decimal @db.Decimal(18, 4)
+  qtyBase        Decimal @db.Decimal(18, 4)
+  priceTier      String  @default("Harga Jual 1")
+  unitPrice      Decimal @db.Decimal(18, 2)
+  tuslah         Decimal @default(0) @db.Decimal(18, 2)
+  discountAmount Decimal @default(0) @db.Decimal(18, 2)
+  subtotal       Decimal @db.Decimal(18, 2)
+
+  sale    Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product       @relation(fields: [productId], references: [id])
+  unit    Unit          @relation(fields: [unitId], references: [id])
+  batch   ProductBatch? @relation(fields: [batchId], references: [id])
+
+  @@map("sale_items")
+}
+
+// =========================================================
+// IMPORT LOG (EXCEL / CSV EXPORT GPOS)
+// =========================================================
+
+model ImportLog {
+  id           String       @id @default(cuid())
+  type         ImportType
+  fileName     String
+  totalRows    Int          @default(0)
+  successRows  Int          @default(0)
+  updatedRows  Int          @default(0)
+  failedRows   Int          @default(0)
+  status       ImportStatus @default(PENDING)
+  errorDetails Json?
+  createdById  String?
+  createdAt    DateTime     @default(now())
+
+  createdBy User? @relation(fields: [createdById], references: [id])
+
+  @@map("import_logs")
+}

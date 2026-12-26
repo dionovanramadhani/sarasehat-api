@@ -1,0 +1,44 @@
+services:
+  postgres-staging:
+    image: postgres:16-alpine
+    container_name: sarasehat-postgres-staging
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sarasehat_stg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-sarasehat_staging}
+      TZ: Asia/Jakarta
+    volumes:
+      - sarasehat_pgdata_staging:/var/lib/postgresql/data
+    networks:
+      - sarasehat_staging_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sarasehat_stg} -d ${POSTGRES_DB:-sarasehat_staging}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api-staging:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sarasehat-api-staging
+    restart: unless-stopped
+    env_file:
+      - .env.staging
+    environment:
+      NODE_ENV: staging
+    ports:
+      - "127.0.0.1:3002:3002"
+    depends_on:
+      postgres-staging:
+        condition: service_healthy
+    networks:
+      - sarasehat_staging_net
+
+volumes:
+  sarasehat_pgdata_staging:
+
+networks:
+  sarasehat_staging_net:
+    driver: bridge

@@ -1,0 +1,44 @@
+services:
+  postgres-prod:
+    image: postgres:16-alpine
+    container_name: sarasehat-postgres-prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sarasehat_prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-sarasehat_prod}
+      TZ: Asia/Jakarta
+    volumes:
+      - sarasehat_pgdata_prod:/var/lib/postgresql/data
+    networks:
+      - sarasehat_prod_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sarasehat_prod} -d ${POSTGRES_DB:-sarasehat_prod}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api-prod:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sarasehat-api-prod
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      postgres-prod:
+        condition: service_healthy
+    networks:
+      - sarasehat_prod_net
+
+volumes:
+  sarasehat_pgdata_prod:
+
+networks:
+  sarasehat_prod_net:
+    driver: bridge
