@@ -4,6 +4,35 @@ Every code or configuration change made by AI agents **must** be logged here wit
 
 ---
 
+## 2026-12-30 11:58 WIB — Document Optional `customerId`/`doctorId` Request Defaults in `PRD.md`
+
+**Summary:** Updated `sarasehat-api/PRD.md` to clarify that `customerId` and `doctorId` are optional in `POST /api/sales` requests and automatically default to `Regular` and `Internal`.
+
+**Modified files:**
+- `PRD.md` — Clarified optional request behavior with automatic default resolution for POS sales.
+
+---
+
+## 2026-12-30 10:58 WIB — Document Shared Stock Opname / Adjustment Endpoint Access for POS & Admin
+
+**Summary:** Updated `sarasehat-api/PRD.md` to specify that `POST /api/inventory/adjustments` serves both `sarasehat-admin` and `sarasehat-pos` for `SUPER_ADMIN` and `OWNER` roles.
+
+**Modified files:**
+- `PRD.md` — Added Stock Opname / Adjustment API specification under Inventory & Batch/ED.
+
+---
+
+## 2026-12-29 12:55 WIB — Add Custom Compound Medicine Support (Option A) to `SaleItem` & `PRD.md`
+
+**Summary:** Updated `SaleItem` in `prisma/schema.prisma` to support ad-hoc custom compounded medicines (`isCustomCompound`, `customItemName`, `customUnitName`, nullable `productId` and `unitId`) without stock deduction, and updated `PRD.md`.
+
+**Modified files:**
+- `prisma/schema.prisma` — Made `productId`/`unitId` optional on `SaleItem` and added `isCustomCompound`, `customItemName`, `customUnitName`.
+- `prisma/migrations/*_add_custom_compound_sale_item/migration.sql` — Applied migration to local dev PostgreSQL.
+- `PRD.md` — Documented Custom Compounded Medicines (Option A) under POS Sales.
+
+---
+
 ## 2026-12-26 14:30 WIB — Translate `README.md` to English
 
 **Summary:** Translated `README.md` to English and updated documentation to reflect Scalar API Docs (`/api/docs`), the `sarasehat-admin` seeded Super Admin account, and Dual Auth.

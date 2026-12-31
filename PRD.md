@@ -34,6 +34,7 @@
 - **Inventory & Batch/ED (FEFO)**:
   - Batch & expiry date tracking (`ProductBatch`) for `isBatchTracked = true` products
   - Stock ledger (`StockMovement`: `INITIAL_STOCK`, `PURCHASE`, `SALE`, `RETURN_IN`, `RETURN_OUT`, `ADJUSTMENT`, `EXPIRED`)
+  - Stock adjustments / stock opname (`POST /api/inventory/adjustments`) accessible by `SUPER_ADMIN` & `OWNER` from both `sarasehat-admin` and `sarasehat-pos` (supports physical count -> delta calculation, batch selection, and mandatory reason `notes`)
   - **Negative stock allowed** (`allowNegativeStock = true` in `SystemSetting`) so cashiers can record sales even when system stock is 0 before purchase invoices are entered
   - Non-batch inventory movements are still recorded in `StockMovement` (`batchId = null`)
 - **Purchase Invoices (`PurchaseInvoice`)**:
@@ -41,8 +42,9 @@
   - Line items: `Product`, `Description`, `Qty`, `Unit`, `Unit Price`, `Discount (RP/%)`, `Subtotal`, `Batch Number`, `Expiry Date`
 - **POS Sales (`Sale`)**:
   - Transaction recording only (*no* thermal printer or payment gateway integration yet)
-  - Select `Customer` (default `Regular`) & `Doctor` (default `Internal`)
+  - Select `Customer` & `Doctor` (`customerId` and `doctorId` are **optional in `POST /api/sales` requests**; if omitted, the API automatically resolves them to the default `Regular` customer and `Internal` doctor while keeping DB foreign keys non-nullable)
   - Line items: `PLU/Barcode`, `Qty`, `Unit`, `Price Tier`, `Tuslah` (dispensing fee), `Discount`, `Subtotal`
+  - **Custom Compounded Medicines (Racikan Custom — Option A)**: Supports ad-hoc compounded items not stored in `products` (`isCustomCompound = true`, `customItemName`, `customUnitName`, nullable `productId`/`unitId`) with manual `qty`, `unitPrice`, `tuslah`, and `discountAmount` (does not deduct inventory stock).
   - Header: `Description`, `Invoice No` (`INV/YYYYMM/00001`), `Status` (`BILLED`/`HOLD`/`VOID`), `Payment Status`, `Payment Method` (`CASH`, `TRANSFER`, `DEBIT`, `CREDIT_CARD`, `QRIS`, `OTHER`), `Discount (RP)`, `Charge CC`, `DPP`, `VAT/PPN`, `Grand Total`, `Paid Amount`, `Change Amount`
   - `VOID` behavior: restores stock back to its original batch and records a `StockMovement` (`RETURN_IN`)
 - **GPOS Data Import**:

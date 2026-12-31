@@ -417,22 +417,25 @@ model Sale {
 }
 
 model SaleItem {
-  id             String  @id @default(cuid())
-  saleId         String
-  productId      String
-  unitId         String
-  batchId        String?
-  qty            Decimal @db.Decimal(18, 4)
-  qtyBase        Decimal @db.Decimal(18, 4)
-  priceTier      String  @default("Harga Jual 1")
-  unitPrice      Decimal @db.Decimal(18, 2)
-  tuslah         Decimal @default(0) @db.Decimal(18, 2)
-  discountAmount Decimal @default(0) @db.Decimal(18, 2)
-  subtotal       Decimal @db.Decimal(18, 2)
+  id               String  @id @default(cuid())
+  saleId           String
+  productId        String?
+  unitId           String?
+  batchId          String?
+  isCustomCompound Boolean @default(false)
+  customItemName   String?
+  customUnitName   String?
+  qty              Decimal @db.Decimal(18, 4)
+  qtyBase          Decimal @default(0) @db.Decimal(18, 4)
+  priceTier        String  @default("Harga Jual 1")
+  unitPrice        Decimal @db.Decimal(18, 2)
+  tuslah           Decimal @default(0) @db.Decimal(18, 2)
+  discountAmount   Decimal @default(0) @db.Decimal(18, 2)
+  subtotal         Decimal @db.Decimal(18, 2)
 
   sale    Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  product Product       @relation(fields: [productId], references: [id])
-  unit    Unit          @relation(fields: [unitId], references: [id])
+  product Product?      @relation(fields: [productId], references: [id])
+  unit    Unit?         @relation(fields: [unitId], references: [id])
   batch   ProductBatch? @relation(fields: [batchId], references: [id])
 
   @@map("sale_items")
